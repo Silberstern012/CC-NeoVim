@@ -16,6 +16,8 @@ a Neovim module for synchronising files with a PC.
 - Vertical and horizontal splits, loaded buffers, and a fuzzy file finder.
 - Horizontal scrolling keeps the cursor and long lines visible in narrow
   terminals.
+- The status bar shows the current mode, and file commands provide completion
+  for paths such as `:e nvim` or `:vsplit programs/`.
 - Lua and CC:Tweaked API completion, syntax colouring, and configurable themes.
 - `.nvimrc` support for line numbers, relative numbers, tab width, colours,
   and normal/insert/visual mappings.

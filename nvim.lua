@@ -187,6 +187,7 @@ local function deleteLine() snapshot() table.remove(lines,cy) if #lines==0 then 
 
 -- ===== AUTOCOMPLETE =====
 local completion={active=false,items={},index=1,prefix="",startCol=1}
+local cmdCompletion={active=false,items={},index=1,prefix="",startCol=1}
 local API={
   ["print"]="print(...)",["pairs"]="pairs(t)",["ipairs"]="ipairs(t)",["tostring"]="tostring(v)",["tonumber"]="tonumber(v)",["type"]="type(v)",["pcall"]="pcall(f, ...)",
   ["table.insert"]="table.insert(t, v)",["table.concat"]="table.concat(t, [sep])",["string.format"]="string.format(fmt, ...)",["string.sub"]="string.sub(s, i, [j])",["string.find"]="string.find(s, pattern)",["math.floor"]="math.floor(x)",["math.random"]="math.random([m, n])",
@@ -233,6 +234,30 @@ local function openFinder() finder.active=true finder.query="" finder.files=scan
 local function closeFinder() finder.active=false finder.query="" finder.filtered={} end
 local function openFinderFile(path) if not path then return end if dirty then saveFile() end filename=path loadFile() cy,cx,top,left=1,1,1,0 closeFinder() end
 local function getFinderPreview(path) if not path or not fs.exists(path) then return {"-- no preview --"} end local f=fs.open(path,"r") if not f then return {"-- cannot read --"} end local c=f.readAll() or "" f.close() local p={} for line in (c.."\n"):gmatch("(.-)\n") do table.insert(p,line) if #p>=20 then break end end return p end
+local function closeCommandCompletion() cmdCompletion.active=false cmdCompletion.items={} end
+local function updateCommandCompletion()
+  local command,prefix=cmdline:match("^(%S+)%s+(.+)$")
+  local allowed={e=true,edit=true,w=true,write=true,split=true,sp=true,vsplit=true,vs=true}
+  if not command or not allowed[command] then closeCommandCompletion() return end
+  local items={} local seen={}
+  for _,path in ipairs(scanFiles(shell.dir())) do
+    local display=path
+    if shell.dir()=="/" and display:sub(1,1)=="/" then display=display:sub(2) end
+    if display:lower():sub(1,#prefix:lower())==prefix:lower() and not seen[display] then
+      seen[display]=true table.insert(items,display)
+    end
+  end
+  table.sort(items)
+  if #items==0 then closeCommandCompletion() return end
+  cmdCompletion.active=true cmdCompletion.items=items cmdCompletion.index=1 cmdCompletion.prefix=prefix cmdCompletion.startCol=#cmdline-#prefix+1
+end
+local function acceptCommandCompletion()
+  if not cmdCompletion.active or #cmdCompletion.items==0 then return false end
+  local item=cmdCompletion.items[cmdCompletion.index]
+  cmdline=cmdline:sub(1,cmdCompletion.startCol-1)..item..cmdline:sub(#cmdline+1)
+  closeCommandCompletion()
+  return true
+end
 
 -- ===== DRAW =====
 local function draw()
@@ -245,20 +270,33 @@ local function draw()
     end
     term.setCursorPos(win.x,win.y+win.h)
     if isActive then term.setBackgroundColor(THEME.statusBg) term.setTextColor(THEME.statusFg) else term.setBackgroundColor(colors.gray) term.setTextColor(colors.black) end
-    local left=" "..(b.filename or "[No Name]")..(b.dirty and " [+]" or "") local right=" "..b.cy..":"..b.cx.." "
-    term.write((left..string.rep(" ",math.max(0,win.w-#left-#right))..right):sub(1,win.w))
+    local statusLeft=" "..(b.filename or "[No Name]")..(b.dirty and " [+]" or "") local right=" "..b.cy..":"..b.cx.." "
+    term.write((statusLeft..string.rep(" ",math.max(0,win.w-#statusLeft-#right))..right):sub(1,win.w))
     if win.splitType=="vertical" and wi<#windows then for row=0,win.h do term.setCursorPos(win.x+win.w,win.y+row) term.setBackgroundColor(THEME.bg) term.setTextColor(colors.gray) term.write("|") end end
   end
   term.setBackgroundColor(colors.black) term.setCursorPos(1,H)
-  if mode=="COMMAND" then term.setTextColor(colors.white) term.write(":"..cmdline)
-  elseif mode=="SEARCH" then term.setTextColor(colors.white) term.write("/"..cmdline)
-  else term.setTextColor(colors.lightGray) term.write(msg) end
-  local win=windows[activeWin] term.setCursorPos(win.x+(showNumber and 6 or 1)+cx-(left or 0)-2, win.y+(cy-top)) term.setCursorBlink(true)
+  local modeLabel=" "..mode.." "
+  local statusText=mode=="COMMAND" and (":"..cmdline) or mode=="SEARCH" and ("/"..cmdline) or msg
+  term.setTextColor(mode=="NORMAL" and colors.lightGray or colors.white)
+  term.write((statusText..string.rep(" ",math.max(0,W-#statusText-#modeLabel))):sub(1,math.max(0,W-#modeLabel)))
+  term.setCursorPos(math.max(1,W-#modeLabel+1),H) term.setTextColor(colors.cyan) term.write(modeLabel)
+  local win=windows[activeWin]
+  if mode=="COMMAND" or mode=="SEARCH" then term.setCursorPos(math.min(W,2+#cmdline),H)
+  else term.setCursorPos(win.x+(showNumber and 6 or 1)+cx-(left or 0)-2, win.y+(cy-top)) end
+  term.setCursorBlink(true)
   -- Autocomplete popup
   if completion.active and #completion.items>0 then
     local popupX=(showNumber and 6 or 1)+completion.startCol-1 local popupY=cy-top+2 if popupY>H-2 then popupY=cy-top end
     local maxShow=8 local first=math.max(1,completion.index-4) local last=math.min(#completion.items,first+maxShow-1)
     for i=first,last do local item=completion.items[i] local y=popupY+(i-first) if y>=1 and y<=H-1 then term.setCursorPos(popupX,y) if i==completion.index then term.setBackgroundColor(THEME.statusBg) term.setTextColor(THEME.statusFg) else term.setBackgroundColor(colors.gray) term.setTextColor(colors.black) end local t=item.word.."  "..item.detail term.write((t..string.rep(" ",math.max(0,W-popupX-#t+1))):sub(1,W-popupX+1)) term.setBackgroundColor(THEME.bg) end end
+  end
+  if mode=="COMMAND" and cmdCompletion.active and #cmdCompletion.items>0 then
+    local y=H-1 local maxShow=4 local first=math.max(1,cmdCompletion.index-1) local last=math.min(#cmdCompletion.items,first+maxShow-1)
+    for i=first,last do
+      term.setCursorPos(1,y-(i-first))
+      if i==cmdCompletion.index then term.setBackgroundColor(THEME.statusBg) term.setTextColor(THEME.statusFg) else term.setBackgroundColor(colors.gray) term.setTextColor(colors.black) end
+      local item=cmdCompletion.items[i] term.write((item..string.rep(" ",math.max(0,W-#item))):sub(1,W))
+    end
   end
   -- Finder overlay
   if finder.active then
@@ -340,6 +378,9 @@ while true do
         mode="NORMAL"
         visual=nil
         cx=math.max(1,cx-1)
+      elseif isCtrl and mode=="COMMAND" then
+        if key=="n" then if not cmdCompletion.active then updateCommandCompletion() end if cmdCompletion.active then cmdCompletion.index=cmdCompletion.index+1 if cmdCompletion.index>#cmdCompletion.items then cmdCompletion.index=1 end end
+        elseif key=="p" then if not cmdCompletion.active then updateCommandCompletion() end if cmdCompletion.active then cmdCompletion.index=cmdCompletion.index-1 if cmdCompletion.index<1 then cmdCompletion.index=#cmdCompletion.items end end end
       elseif isCtrl and mode=="NORMAL" then
         if key=="w" then local _,pp=os.pullEvent("key") local nk=keys.getName(pp) if nk=="h" or nk=="j" or nk=="k" or nk=="l" then focusWindow(nk) elseif nk=="q" then closeWindow() elseif nk=="v" then createWindow(filename,"vertical") elseif nk=="s" then createWindow(filename,"horizontal") elseif nk=="o" then runCommand("only") end
         elseif key=="p" then openFinder() end
@@ -348,8 +389,9 @@ while true do
         elseif key=="p" then if not completion.active then openCompletion() end if completion.active then completion.index=completion.index-1 if completion.index<1 then completion.index=#completion.items end end
         elseif key=="space" then openCompletion() end
       elseif mode=="COMMAND" or mode=="SEARCH" then
-        if key=="enter" then if mode=="COMMAND" then if runCommand(cmdline)=="quit" then break end else search=cmdline doSearch(true) end cmdline="" mode="NORMAL"
-        elseif key=="backspace" then cmdline=cmdline:sub(1,-2) elseif key=="escape" then cmdline="" mode="NORMAL" end
+        if key=="enter" then if mode=="COMMAND" then if cmdCompletion.active and acceptCommandCompletion() then else if runCommand(cmdline)=="quit" then break end cmdline="" mode="NORMAL" end else search=cmdline doSearch(true) cmdline="" mode="NORMAL" end closeCommandCompletion()
+        elseif key=="tab" and mode=="COMMAND" then if not acceptCommandCompletion() then updateCommandCompletion() acceptCommandCompletion() end
+        elseif key=="backspace" then cmdline=cmdline:sub(1,-2) updateCommandCompletion() elseif key=="escape" then cmdline="" mode="NORMAL" closeCommandCompletion() end
       elseif mode=="INSERT" then
         if key=="escape" then closeCompletion() mode="NORMAL" cx=math.max(1,cx-1)
         elseif key=="tab" then if not acceptCompletion() then snapshot() lines[cy]=lines[cy]:sub(1,cx-1)..string.rep(" ",tabstop)..lines[cy]:sub(cx) cx=cx+tabstop dirty=true end
@@ -373,9 +415,9 @@ while true do
         elseif key=="G" then cy=#lines
         elseif key=="i" then mode="INSERT" suppressNextChar="i"
         elseif key=="a" then mode="INSERT" cx=cx+1 suppressNextChar="a"
-        elseif key=="A" then mode="INSERT" cx=#lines[cy]+1 suppressNextChar="a"
+        elseif key=="A" then mode="INSERT" cx=#lines[cy]+1 suppressNextChar="A"
         elseif key=="o" then snapshot() table.insert(lines,cy+1,"") cy=cy+1 cx=1 mode="INSERT" dirty=true suppressNextChar="o"
-        elseif key=="O" then snapshot() table.insert(lines,cy,"") cx=1 mode="INSERT" dirty=true suppressNextChar="o"
+        elseif key=="O" then snapshot() table.insert(lines,cy,"") cx=1 mode="INSERT" dirty=true suppressNextChar="O"
         elseif key=="x" then snapshot() lines[cy]=lines[cy]:sub(1,cx-1)..lines[cy]:sub(cx+1) dirty=true
         elseif key=="d" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="d" then yank={lines[cy]} deleteLine() end
         elseif key=="y" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="y" then yank={lines[cy]} msg="1 line yanked" end
@@ -393,7 +435,7 @@ while true do
     if suppressNextChar==p1 then suppressNextChar=nil
     else
       suppressNextChar=nil
-      if mode=="COMMAND" or mode=="SEARCH" then cmdline=cmdline..p1
+      if mode=="COMMAND" or mode=="SEARCH" then cmdline=cmdline..p1 if mode=="COMMAND" then updateCommandCompletion() end
     elseif mode=="INSERT" then
       insertBuffer=(insertBuffer..p1):sub(-2)
       if remaps.i[insertBuffer]=="<Esc>" then lines[cy]=lines[cy]:sub(1,cx-3)..lines[cy]:sub(cx) cx=math.max(1,cx-2) mode="NORMAL" insertBuffer=""

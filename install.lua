@@ -18,10 +18,10 @@ local function say(text, color)
 end
 
 local function download(url, dest, replacements)
-  say("  ↓ " .. dest, colors.lightGray)
+  say("  Downloading " .. dest, colors.lightGray)
   local res, err = http.get(url)
   if not res then
-    say("  ✗ FAILED: " .. dest .. " - " .. tostring(err), colors.red)
+    say("  FAILED: " .. dest .. " - " .. tostring(err), colors.red)
     return false
   end
   local content = res.readAll()
@@ -51,10 +51,10 @@ term.clear()
 term.setCursorPos(1, 1)
 term.setBackgroundColor(colors.black)
 term.setTextColor(colors.magenta)
-print("╔══════════════════════════════════════════╗")
-print("║          CC-NeoVim  •  Installer         ║")
-print("║       A modal editor for CC:Tweaked      ║")
-print("╚══════════════════════════════════════════╝")
+print("+------------------------------------------+")
+print("|          CC-NeoVim - Installer           |")
+print("|       A modal editor for CC:Tweaked      |")
+print("+------------------------------------------+")
 term.setTextColor(colors.white)
 print(" ")
 
@@ -103,7 +103,7 @@ local FILES = {
 }
 
 say("Installing CC-NeoVim files", colors.cyan)
-say("──────────────────────────────────────────", colors.gray)
+say("------------------------------------------", colors.gray)
 local okCount = 0
 for _, entry in ipairs(FILES) do
   local ghPath, dest = entry[1], entry[2]
@@ -130,11 +130,11 @@ if pcIP ~= "" then
 end
 
 print("")
-say("═══════════════════════════════════════", colors.gray)
-say("Installed " .. okCount .. "/" .. #FILES .. " files  ✓", colors.green)
+say("------------------------------------------", colors.gray)
+say("Installed " .. okCount .. "/" .. #FILES .. " files", colors.green)
 print("")
 say("Ready to use", colors.cyan)
-say("──────────────────────────────────────────", colors.gray)
+say("------------------------------------------", colors.gray)
 say("  nvim test.lua", colors.yellow)
 say("  :help", colors.yellow)
 say("  Ctrl-p  - finder", colors.yellow)
@@ -150,7 +150,7 @@ else
   say("  :SyncStart ws://YOUR_IP:8765", colors.yellow)
 end
 print("")
-say("──────────────────────────────────────────", colors.gray)
+say("------------------------------------------", colors.gray)
 say("Update later with: nvim-update", colors.gray)
 say("Uninstall with: nvim-uninstall", colors.gray)
 
