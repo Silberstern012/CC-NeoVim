@@ -4,8 +4,19 @@ A full modal editor for Minecraft, with plugins, live sync, git, and in-game exe
 
 ## How to use
 - Open in Terminal `nvim` or `nvim FILE_NAME`
-- Finder: `Ctrl-p or F1` `Type: nvl -> nvim.lua, rc -> .nvimrc` `Enter to open, Esc to cancel` 
-- Autocomplete: just type something and then press Enter
+- Finder:
+
+Press `Ctrl-p or F1`
+
+Type: `nvl -> nvim.lua, rc -> .nvimrc`
+
+`Enter to open, Esc to cancel` 
+
+- Autocomplete:
+
+just type something and then press `Enter`
+
+use `Ctrl-n / Ctrl-p`  to move through suggestions
 
 ## Features
 - Modes: NORMAL / INSERT / VISUAL / COMMAND / SEARCH
