@@ -133,6 +133,7 @@ is inconvenient. The leader is Space.
 :GitInit                       :GitSetBridge http://PC_IP:8766
 :ComputerRun [args]           :ComputerRunSplit [args]
 :ComputerRunHere [args]       :ComputerStop  :ComputerRestart [args]
+:GlassShow                     :GlassHide     :GlassToggle
 ```
 
 The installer stores bridge URLs in `/.gitbridge` and `/.livesync` when an IP

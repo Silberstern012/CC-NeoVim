@@ -143,6 +143,8 @@ PLUGIN_API.setBuffer=function(content)
   if #nl==0 then nl={""} end lines=nl cx,cy,top=1,1,1 dirty=true syncBufFromGlobals()
 end
 PLUGIN_API.getFilename=function() return filename end
+PLUGIN_API.getMode=function() return mode end
+PLUGIN_API.getCursor=function() return cx,cy end
 PLUGIN_API.notify=function(t) msg=t end
 PLUGIN_API.registerCommand=function(name,fn) PLUGIN_API._commands=PLUGIN_API._commands or {} PLUGIN_API._commands[name]=fn end
 local function loadPlugins()
@@ -341,6 +343,7 @@ local function runCommand(cmd)
   else msg="E492: Not an editor command: "..cmd end
   syncGlobalsFromBuf() return "stay"
 end
+PLUGIN_API.executeCommand=function(cmd) return runCommand(cmd) end
 local function doSearch(forward)
   if search=="" then return end
   for i=1,#lines do local ln=cy+(forward and i or -i) if ln<1 then ln=ln+#lines end if ln>#lines then ln=ln-#lines end local pos=lines[ln]:find(search,1,true) if pos then cy,cx=ln,pos msg="/"..search return end end
@@ -360,16 +363,22 @@ draw()
 while true do
   local ev,p1,p2,p3=os.pullEvent()
   -- Plugins get raw events (websocket etc)
-  for _,p in ipairs(plugins) do if p.handleEvent then pcall(p.handleEvent,ev,p1,p2,p3) end end
+  local eventConsumed=false
+  for _,p in ipairs(plugins) do
+    if p.handleEvent then
+      local ok,handled=pcall(p.handleEvent,ev,p1,p2,p3)
+      if ok and handled then eventConsumed=true end
+    end
+  end
   if ev=="timer" and p1==syncTimer then runPluginHook("onTick") syncTimer=os.startTimer(0.5) end
   if _G._gitOpenFile then local f=_G._gitOpenFile _G._gitOpenFile=nil createWindow(f,"vertical") end
 
-  if finder.active then
+  if not eventConsumed and finder.active then
     if ev=="key" then local key=keys.getName(p1) if key=="escape" then closeFinder() elseif key=="enter" then if #finder.filtered>0 then openFinderFile(finder.filtered[finder.index].path) end elseif key=="up" then finder.index=math.max(1,finder.index-1) elseif key=="down" then finder.index=math.min(#finder.filtered,finder.index+1) elseif key=="backspace" then finder.query=finder.query:sub(1,-2) updateFinder() elseif key=="pageDown" then finder.index=math.min(#finder.filtered,finder.index+10) elseif key=="pageUp" then finder.index=math.max(1,finder.index-10) end
     elseif ev=="char" then finder.query=finder.query..p1 updateFinder()
     elseif ev=="mouse_click" then local y=p3-3+finder.scroll if y>=1 and y<=#finder.filtered then openFinderFile(finder.filtered[y].path) end end
     draw()
-  elseif ev=="key" then
+  elseif not eventConsumed and ev=="key" then
     local key=keys.getName(p1)
     if key=="leftCtrl" or key=="rightCtrl" then _G._ctrlHeld=true
     else
@@ -434,7 +443,7 @@ while true do
         elseif key=="pageDown" then cy=cy+(H-3) elseif key=="pageUp" then cy=cy-(H-3) end
       end
     end
-  elseif ev=="mouse_click" then
+  elseif not eventConsumed and ev=="mouse_click" then
     for wi,win in ipairs(windows) do
       if p2>=win.x and p2<=win.x+win.w-1 and p3>=win.y and p3<=win.y+win.h then
         syncBufFromGlobals()
@@ -448,7 +457,7 @@ while true do
         break
       end
     end
-  elseif ev=="char" then
+  elseif not eventConsumed and ev=="char" then
     if suppressNextChar and suppressNextChar:find(p1,1,true) then suppressNextChar=nil
     else
       suppressNextChar=nil

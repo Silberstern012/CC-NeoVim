@@ -1,0 +1,111 @@
+-- smartglasses.lua - floating CC-NeoVim HUD for Advanced Peripherals 0.8.2a
+-- Commands: :GlassShow :GlassHide :GlassToggle
+-- Requires a Smart Glasses peripheral with the overlay module. The keyboard
+-- module is optional; when it is opened, its input is used as a small command
+-- line and is consumed by the editor instead of typing into the terminal.
+
+return function(api)
+  local plugin={visible=false,ready=false,inputOpen=false,input="",objects={},last=""}
+  local overlay=nil
+  local keyboard=nil
+
+  local function call(object,name,...)
+    if not object or type(object[name])~="function" then return nil end
+    local ok,a,b,c=pcall(object[name],...)
+    if ok then return a,b,c end
+  end
+
+  local function set(object,field,value)
+    call(object,"set"..field,value)
+  end
+
+  local function findGlasses()
+    local ok,found=pcall(peripheral.find,"smartglasses")
+    if ok and found then return found end
+    for _,name in ipairs(peripheral.getNames()) do
+      local typeOk,kind=pcall(peripheral.getType,name)
+      if typeOk and kind=="smartglasses" then
+        local wrapped=peripheral.wrap(name)
+        if wrapped then return wrapped end
+      end
+    end
+  end
+
+  local function setup()
+    local glasses=findGlasses()
+    if not glasses then return false end
+    local modules=glasses.modules or glasses.module
+    if not modules then return false end
+    overlay=modules["advancedperipherals:overlay"] or modules.overlay
+    keyboard=modules["advancedperipherals:keyboard"] or modules.keyboard
+    if not overlay then return false end
+
+    local guiW,guiH=call(overlay,"getGuiSize")
+    guiW=tonumber(guiW) or 1920 guiH=tonumber(guiH) or 1080
+    local panelW=math.min(560,guiW*0.52) local panelH=math.min(360,guiH*0.48)
+    local panelX=(guiW-panelW)/2 local panelY=(guiH-panelH)/2
+    local panel=call(overlay,"createRectangle",{gui=true,x=panelX,y=panelY,sizeX=panelW,sizeY=panelH,color=0x101522,opacity=0.92})
+    if not panel then return false end
+    table.insert(plugin.objects,panel)
+    local function text(content,x,y,size,color)
+      local object=call(overlay,"createText",{gui=true,x=x,y=y,fontSize=size or 1,color=color or 0xffffff,content=content,shadow=true})
+      if object then table.insert(plugin.objects,object) end
+      return object
+    end
+    plugin.title=text("CC-NeoVim",panelX+24,panelY+22,2,0x66ccff)
+    plugin.info=text("",panelX+24,panelY+58,1.2,0xffffff)
+    plugin.lines={}
+    for i=1,10 do plugin.lines[i]=text("",panelX+24,panelY+86+(i-1)*21,1,0xd8e6ff) end
+    plugin.inputLine=text("",panelX+24,panelY+panelH-30,1.1,0xffd166)
+    plugin.ready=true
+    return true
+  end
+
+  local function setVisible(value)
+    if not plugin.ready and value then setup() end
+    plugin.visible=value and plugin.ready
+    for _,object in ipairs(plugin.objects) do set(object,"Enabled",plugin.visible) end
+    api.notify(plugin.visible and "Smart Glasses overlay shown" or "Smart Glasses overlay hidden")
+  end
+
+  local function refresh()
+    if not plugin.ready or not plugin.visible then return end
+    local content=api.getBuffer() or "" local filename=api.getFilename() or "[No Name]"
+    local mode=api.getMode and api.getMode() or "?" local cx,cy=api.getCursor and api.getCursor() or 1,1
+    local state=filename.."|"..mode.."|"..cx.."|"..cy.."|"..content.."|"..plugin.input
+    if state==plugin.last then return end plugin.last=state
+    set(plugin.info,"Content",filename.."   "..mode.."   line "..cy..":"..cx)
+    local lines={} for line in (content.."\n"):gmatch("(.-)\n") do table.insert(lines,line) end
+    for i=1,#plugin.lines do
+      local value=lines[i] or ""
+      value=value:gsub("\t","  "):sub(1,68)
+      set(plugin.lines[i],"Content",string.format("%2d  %s",i,value))
+    end
+    set(plugin.inputLine,"Content",plugin.inputOpen and ("> "..plugin.input) or "Press the Smart Glasses keyboard to type a command")
+  end
+
+  api.registerCommand("GlassShow",function() setVisible(true) end)
+  api.registerCommand("GlassHide",function() setVisible(false) end)
+  api.registerCommand("GlassToggle",function() setVisible(not plugin.visible) end)
+
+  plugin.onTick=function() if not plugin.ready then setup() end refresh() end
+  plugin.handleEvent=function(ev,p1)
+    if ev=="keyboard_open" then plugin.inputOpen=true plugin.input="" refresh() return false end
+    if ev=="keyboard_close" then plugin.inputOpen=false refresh() return false end
+    if not plugin.inputOpen then return false end
+    if ev=="char" then plugin.input=plugin.input..tostring(p1 or "") refresh() return true end
+    if ev=="key" then
+      local key=keys.getName(p1)
+      if key=="backspace" then plugin.input=plugin.input:sub(1,-2)
+      elseif key=="escape" then plugin.inputOpen=false
+      elseif key=="enter" then
+        local command=plugin.input
+        plugin.input=""
+        if command:sub(1,1)==":" and api.executeCommand then api.executeCommand(command:sub(2)) else api.notify("Glasses input: "..command) end
+      else return true end
+      refresh() return true
+    end
+    return false
+  end
+  return plugin
+end

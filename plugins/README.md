@@ -53,6 +53,25 @@ Executes the current file on the CC computer:
 These commands execute code, so only run files you trust. Multishell support
 is needed for the tab-based command.
 
+### `smartglasses.lua`
+
+Optional floating HUD for Advanced Peripherals Smart Glasses 0.8.2a. It uses
+the full overlay module ID when available and falls back to the documented
+`smartglasses.modules.overlay` alias. The panel shows the current filename,
+mode, cursor, and a preview of the buffer.
+
+```text
+:GlassShow
+:GlassHide
+:GlassToggle
+```
+
+If the Smart Glasses Keyboard module is installed and opened, the plugin shows
+a small input line. Type a command such as `:w` and press Enter; keyboard input
+is consumed by the overlay while the input line is active. The overlay itself
+is intentionally display-oriented: Advanced Peripherals provides renderable
+objects and keyboard/mouse events, not native clickable text fields.
+
 ## Plugin API
 
 ```lua
