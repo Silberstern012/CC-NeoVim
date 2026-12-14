@@ -42,7 +42,9 @@ python bridge.py
 ## Update
 ```bash
 nvim-update
--- or
+```
+or
+```bash
 nvim-update NEW_IP
 ```
 ## Uninstall
