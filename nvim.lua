@@ -336,7 +336,7 @@ local function runCommand(cmd)
   elseif name=="ls" or name=="buffers" then local l={} for i,b in ipairs(buffers) do table.insert(l,i..": "..(b.filename or "[No Name]")..(b.dirty and " [+]" or "")) end msg=table.concat(l," | ")
   elseif name=="bnext" or name=="bn" then syncBufFromGlobals() local idx=1 for i,b in ipairs(buffers) do if b==getBuf() then idx=i break end end windows[activeWin].buffer=buffers[idx%#buffers+1] syncGlobalsFromBuf()
   elseif name=="Telescope" or name=="find" or name=="Files" then openFinder()
-  elseif name=="help" then lines={"== NVIM HELP ==","h j k l - move | w b - word | 0 $ - line | gg G - file","i a A o O - insert | x - delete char | dd - delete line","yy - yank | p - paste | u - undo | v - visual","/text - search | n N - next/prev","Ctrl-C or jj - leave INSERT/VISUAL | Esc also works","Ctrl-p / F1 - finder | Tab - autocomplete",":w :q :wq :q! :e file :vsplit :split :only",":GitStatus :GitCommit :SyncStart :ComputerRun", "", "Press q to close this help."} cy,cx,top=1,1,1
+  elseif name=="help" then lines={"== NVIM HELP ==","h j k l - move | w b - word | 0 $ - line | gg G - file","i a A - insert | o O - new line, then press i/a","x - delete char | dd - delete line | yy - copy line","p - paste | u - undo | v - visual","/text - search | n N - next/prev","Ctrl-C or jj - leave INSERT/VISUAL | Esc also works","Ctrl-p / F1 - finder | Tab - autocomplete",":w :q :wq :q! :e file :vsplit :split :only",":GitStatus :GitCommit :SyncStart :ComputerRun", "", "Press q to close this help."} cy,cx,top=1,1,1
   else msg="E492: Not an editor command: "..cmd end
   syncGlobalsFromBuf() return "stay"
 end
@@ -416,8 +416,8 @@ while true do
         elseif key=="i" then mode="INSERT" suppressNextChar="i"
         elseif key=="a" then mode="INSERT" cx=cx+1 suppressNextChar="a"
         elseif key=="A" then mode="INSERT" cx=#lines[cy]+1 suppressNextChar="A"
-        elseif key=="o" then snapshot() table.insert(lines,cy+1,"") cy=cy+1 cx=1 mode="INSERT" dirty=true suppressNextChar="o"
-        elseif key=="O" then snapshot() table.insert(lines,cy,"") cx=1 mode="INSERT" dirty=true suppressNextChar="oO"
+        elseif key=="o" then snapshot() table.insert(lines,cy+1,"") cy=cy+1 cx=1 dirty=true msg="New line created - press i or a to insert"
+        elseif key=="O" then snapshot() table.insert(lines,cy,"") cx=1 dirty=true msg="New line created - press i or a to insert"
         elseif key=="x" then snapshot() lines[cy]=lines[cy]:sub(1,cx-1)..lines[cy]:sub(cx+1) dirty=true
         elseif key=="d" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="d" then yank={lines[cy]} deleteLine() end
         elseif key=="y" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="y" then yank={lines[cy]} msg="1 line yanked" end
