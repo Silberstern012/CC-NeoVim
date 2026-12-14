@@ -18,8 +18,10 @@ A full modal editor for Minecraft, with plugins, live sync, git, and in-game exe
 
 ## Install (in-game)
 ```bash
-wget run 
+wget run https://raw.githubusercontent.com/Silberstern012/CC-NeoVim/main/install.lua YOUR_IP
 ```
+or input your ip in the promt
+
 ## Install (PC)
 ```bash
 pip install websockets
