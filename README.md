@@ -1,2 +1,2 @@
 # CC-NeoVim
-Neovim for CC:Tweaked
+Neovim for Computercraft
