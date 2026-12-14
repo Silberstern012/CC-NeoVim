@@ -1,6 +1,7 @@
 " ~/.nvimrc - CC Neovim config
 set number
-set relativenumber
+" Relative numbers are available with :set relativenumber, but absolute line
+" numbers are easier to follow while editing in a small terminal.
 set tabstop=2
 set colorscheme=dracula
 " Remaps

@@ -14,6 +14,8 @@ a Neovim module for synchronising files with a PC.
 - NORMAL, INSERT, VISUAL, COMMAND, and SEARCH modes.
 - Motions and editing: `h j k l w b 0 $ gg G`, `i a A o O x dd yy p u v`.
 - Vertical and horizontal splits, loaded buffers, and a fuzzy file finder.
+- Horizontal scrolling keeps the cursor and long lines visible in narrow
+  terminals.
 - Lua and CC:Tweaked API completion, syntax colouring, and configurable themes.
 - `.nvimrc` support for line numbers, relative numbers, tab width, colours,
   and normal/insert/visual mappings.

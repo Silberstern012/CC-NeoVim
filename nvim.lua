@@ -6,6 +6,7 @@ local args = {...}
 local filename = args[1]
 local lines = {""}
 local cx, cy = 1, 1
+local left = 0
 local top = 1
 local mode = "NORMAL"
 local cmdline = ""
@@ -35,6 +36,7 @@ local leader = " "
 local tabstop = 2
 local relativeNumber = false
 local insertBuffer = ""
+local suppressNextChar = nil
 
 local function applyTheme(name)
   if THEMES[name] then THEME = THEMES[name] msg = "colorscheme " .. name
@@ -74,13 +76,13 @@ local activeWin = 1
 local buffers = {}
 local function getBuf() return windows[activeWin].buffer end
 local function syncGlobalsFromBuf()
-  local b=getBuf() lines=b.lines cx=b.cx cy=b.cy top=b.top filename=b.filename dirty=b.dirty
+  local b=getBuf() lines=b.lines cx=b.cx cy=b.cy top=b.top left=b.left filename=b.filename dirty=b.dirty
 end
 local function syncBufFromGlobals()
-  local b=getBuf() b.lines=lines b.cx=cx b.cy=cy b.top=top b.filename=filename b.dirty=dirty
+  local b=getBuf() b.lines=lines b.cx=cx b.cy=cy b.top=top b.left=left b.filename=filename b.dirty=dirty
 end
 local function newBuffer(fname)
-  local b={filename=fname, lines={""}, cx=1, cy=1, top=1, dirty=false}
+  local b={filename=fname, lines={""}, cx=1, cy=1, top=1, left=0, dirty=false}
   table.insert(buffers,b) return b
 end
 local function loadBuffer(b)
@@ -174,6 +176,12 @@ local function saveFile() syncBufFromGlobals() saveBuffer(getBuf()) syncGlobalsF
 local function clampCursor()
   cy=math.max(1,math.min(#lines,cy)) cx=math.max(1,math.min(#lines[cy]+1,cx))
   if cy<top then top=cy end if cy>=top+H-2 then top=cy-(H-3) end if top<1 then top=1 end
+  local win=windows[activeWin]
+  local numberWidth=showNumber and 6 or 0
+  local contentWidth=math.max(1,win.w-numberWidth)
+  if cx-left>contentWidth then left=cx-contentWidth end
+  if cx-left<1 then left=cx-1 end
+  if left<0 then left=0 end
 end
 local function deleteLine() snapshot() table.remove(lines,cy) if #lines==0 then lines={""} end cx=1 dirty=true end
 
@@ -223,7 +231,7 @@ local function updateFinder()
 end
 local function openFinder() finder.active=true finder.query="" finder.files=scanFiles("/") local lf=scanFiles(shell.dir()) for _,f in ipairs(lf) do local found=false for _,e in ipairs(finder.files) do if e==f then found=true break end end if not found then table.insert(finder.files,1,f) end end updateFinder() msg="Telescope: type to search, Enter to open, Esc to cancel" end
 local function closeFinder() finder.active=false finder.query="" finder.filtered={} end
-local function openFinderFile(path) if not path then return end if dirty then saveFile() end filename=path loadFile() cy,cx,top=1,1,1 closeFinder() end
+local function openFinderFile(path) if not path then return end if dirty then saveFile() end filename=path loadFile() cy,cx,top,left=1,1,1,0 closeFinder() end
 local function getFinderPreview(path) if not path or not fs.exists(path) then return {"-- no preview --"} end local f=fs.open(path,"r") if not f then return {"-- cannot read --"} end local c=f.readAll() or "" f.close() local p={} for line in (c.."\n"):gmatch("(.-)\n") do table.insert(p,line) if #p>=20 then break end end return p end
 
 -- ===== DRAW =====
@@ -233,7 +241,7 @@ local function draw()
     local isActive=(wi==activeWin) local b=win.buffer
     for row=0,win.h-1 do local ln=b.top+row if ln>#b.lines then break end term.setCursorPos(win.x,win.y+row) local isCL=(ln==b.cy and isActive)
       if showNumber then local num=ln if relativeNumber and ln~=b.cy then num=math.abs(ln-b.cy) end term.setTextColor(isCL and THEME.cursorLineNum or THEME.number) term.write(string.format("%4d ",num)) end
-      local text=b.lines[ln] local i=1 while i<=#text do local word=text:match("^%a[%w_]*",i) if word and KEYWORDS[word] then term.setTextColor(THEME.keyword) term.write(word) i=i+#word elseif text:sub(i,i)=='"' or text:sub(i,i)=="'" then term.setTextColor(THEME.string) local j=text:find(text:sub(i,i),i+1) or #text term.write(text:sub(i,j)) i=j+1 elseif text:sub(i,i)=="-" and text:sub(i+1,i+1)=="-" then term.setTextColor(THEME.comment) term.write(text:sub(i)) break else term.setTextColor(THEME.fg) term.write(text:sub(i,i)) i=i+1 end end
+      local text=b.lines[ln] local contentWidth=math.max(1,win.w-(showNumber and 6 or 0)) local visible=text:sub((b.left or 0)+1,(b.left or 0)+contentWidth) local i=1 while i<=#visible do local word=visible:match("^%a[%w_]*",i) if word and KEYWORDS[word] then term.setTextColor(THEME.keyword) term.write(word) i=i+#word elseif visible:sub(i,i)=='"' or visible:sub(i,i)=="'" then term.setTextColor(THEME.string) local j=visible:find(visible:sub(i,i),i+1) or #visible term.write(visible:sub(i,j)) i=j+1 elseif visible:sub(i,i)=="-" and visible:sub(i+1,i+1)=="-" then term.setTextColor(THEME.comment) term.write(visible:sub(i)) break else term.setTextColor(THEME.fg) term.write(visible:sub(i,i)) i=i+1 end end
     end
     term.setCursorPos(win.x,win.y+win.h)
     if isActive then term.setBackgroundColor(THEME.statusBg) term.setTextColor(THEME.statusFg) else term.setBackgroundColor(colors.gray) term.setTextColor(colors.black) end
@@ -245,7 +253,7 @@ local function draw()
   if mode=="COMMAND" then term.setTextColor(colors.white) term.write(":"..cmdline)
   elseif mode=="SEARCH" then term.setTextColor(colors.white) term.write("/"..cmdline)
   else term.setTextColor(colors.lightGray) term.write(msg) end
-  local win=windows[activeWin] term.setCursorPos(win.x+(showNumber and 6 or 1)+cx-2, win.y+(cy-top)) term.setCursorBlink(mode=="INSERT" or mode=="COMMAND" or mode=="SEARCH")
+  local win=windows[activeWin] term.setCursorPos(win.x+(showNumber and 6 or 1)+cx-(left or 0)-2, win.y+(cy-top)) term.setCursorBlink(true)
   -- Autocomplete popup
   if completion.active and #completion.items>0 then
     local popupX=(showNumber and 6 or 1)+completion.startCol-1 local popupY=cy-top+2 if popupY>H-2 then popupY=cy-top end
@@ -274,7 +282,7 @@ local function runCommand(cmd)
   elseif name=="q" then if #windows>1 then if dirty then msg="No write since last change (add ! to override)" return "stay" end closeWindow() return "stay" else if dirty then msg="No write since last change (add ! to override)" return "stay" end return "quit" end
   elseif name=="q!" then if #windows>1 then closeWindow() return "stay" else return "quit" end
   elseif name=="wq" or name=="x" then saveFile() if #windows>1 then closeWindow() return "stay" else return "quit" end
-  elseif name=="e" then if arg~="" then filename=arg loadFile() cy,cx,top=1,1,1 end
+  elseif name=="e" then if arg~="" then filename=arg loadFile() cy,cx,top,left=1,1,1,0 end
   elseif name=="set" then
     if arg=="number" then showNumber=true
     elseif arg=="nonumber" then showNumber=false
@@ -363,9 +371,11 @@ while true do
         elseif key=="b" then local pos=nil for i=cx-1,1,-1 do if lines[cy]:sub(i,i):match("%s") and lines[cy]:sub(i+1,i+1):match("%S") then pos=i+1 break end end cx=pos or 1
         elseif key=="g" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="g" then cy,top,cx=1,1,1 end
         elseif key=="G" then cy=#lines
-        elseif key=="i" then mode="INSERT" elseif key=="a" then mode="INSERT" cx=cx+1 elseif key=="A" then mode="INSERT" cx=#lines[cy]+1
-        elseif key=="o" then snapshot() table.insert(lines,cy+1,"") cy=cy+1 cx=1 mode="INSERT" dirty=true
-        elseif key=="O" then snapshot() table.insert(lines,cy,"") cx=1 mode="INSERT" dirty=true
+        elseif key=="i" then mode="INSERT" suppressNextChar="i"
+        elseif key=="a" then mode="INSERT" cx=cx+1 suppressNextChar="a"
+        elseif key=="A" then mode="INSERT" cx=#lines[cy]+1 suppressNextChar="a"
+        elseif key=="o" then snapshot() table.insert(lines,cy+1,"") cy=cy+1 cx=1 mode="INSERT" dirty=true suppressNextChar="o"
+        elseif key=="O" then snapshot() table.insert(lines,cy,"") cx=1 mode="INSERT" dirty=true suppressNextChar="o"
         elseif key=="x" then snapshot() lines[cy]=lines[cy]:sub(1,cx-1)..lines[cy]:sub(cx+1) dirty=true
         elseif key=="d" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="d" then yank={lines[cy]} deleteLine() end
         elseif key=="y" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="y" then yank={lines[cy]} msg="1 line yanked" end
@@ -380,14 +390,18 @@ while true do
       end
     end
   elseif ev=="char" then
-    if mode=="COMMAND" or mode=="SEARCH" then cmdline=cmdline..p1
+    if suppressNextChar==p1 then suppressNextChar=nil
+    else
+      suppressNextChar=nil
+      if mode=="COMMAND" or mode=="SEARCH" then cmdline=cmdline..p1
     elseif mode=="INSERT" then
       insertBuffer=(insertBuffer..p1):sub(-2)
       if remaps.i[insertBuffer]=="<Esc>" then lines[cy]=lines[cy]:sub(1,cx-3)..lines[cy]:sub(cx) cx=math.max(1,cx-2) mode="NORMAL" insertBuffer=""
       else snapshot() lines[cy]=lines[cy]:sub(1,cx-1)..p1..lines[cy]:sub(cx) cx=cx+1 dirty=true if p1:match("[%w_%.]") then openCompletion() else closeCompletion() end runPluginHook("onChange",filename) end
     elseif mode=="NORMAL" and p1==":" then mode="COMMAND" cmdline=""
     elseif mode=="NORMAL" and p1=="/" then mode="SEARCH" cmdline=""
-    elseif mode=="NORMAL" and p1=="$" then cx=#lines[cy]+1 end
+      elseif mode=="NORMAL" and p1=="$" then cx=#lines[cy]+1 end
+    end
   end
   clampCursor() syncBufFromGlobals() draw()
 end
