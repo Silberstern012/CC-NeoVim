@@ -21,11 +21,31 @@ A full modal editor for Minecraft, with plugins, live sync, git, and in-game exe
 wget run https://raw.githubusercontent.com/Silberstern012/CC-NeoVim/main/install.lua YOUR_IP
 ```
 or input your ip in the promt
+###### ip is for git and livesync
 
 ## Install (PC)
 ```bash
+# Clone your own repo to get bridge.py
+git clone https://github.com/Silberstern012/CC-NeoVim.git
+cd YOUR_REPO/pc
+
+# Or just download bridge.py directly:
+wget https://raw.githubusercontent.com/Silberstern012/CC-NeoVim/main/pc/bridge.py
+
+mkdir ~/sync
+cp bridge.py ~/sync/
+cd ~/sync
 pip install websockets
-mkdir ~/sync && cd ~/sync && git init
-python pc/bridge.py
-# Neovim: copy pc/livesync.lua to ~/.config/nvim/lua/livesync.lua
-# Add require("livesync").setup() to init.lua
+python bridge.py
+```
+
+## Update
+```bash
+nvim-update
+-- or
+nvim-update NEW_IP
+```
+## Uninstall
+```bash
+nvim-uninstall
+```
