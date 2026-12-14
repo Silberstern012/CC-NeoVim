@@ -417,7 +417,7 @@ while true do
         elseif key=="a" then mode="INSERT" cx=cx+1 suppressNextChar="a"
         elseif key=="A" then mode="INSERT" cx=#lines[cy]+1 suppressNextChar="A"
         elseif key=="o" then snapshot() table.insert(lines,cy+1,"") cy=cy+1 cx=1 mode="INSERT" dirty=true suppressNextChar="o"
-        elseif key=="O" then snapshot() table.insert(lines,cy,"") cx=1 mode="INSERT" dirty=true suppressNextChar="O"
+        elseif key=="O" then snapshot() table.insert(lines,cy,"") cx=1 mode="INSERT" dirty=true suppressNextChar="oO"
         elseif key=="x" then snapshot() lines[cy]=lines[cy]:sub(1,cx-1)..lines[cy]:sub(cx+1) dirty=true
         elseif key=="d" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="d" then yank={lines[cy]} deleteLine() end
         elseif key=="y" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="y" then yank={lines[cy]} msg="1 line yanked" end
@@ -432,7 +432,7 @@ while true do
       end
     end
   elseif ev=="char" then
-    if suppressNextChar==p1 then suppressNextChar=nil
+    if suppressNextChar and suppressNextChar:find(p1,1,true) then suppressNextChar=nil
     else
       suppressNextChar=nil
       if mode=="COMMAND" or mode=="SEARCH" then cmdline=cmdline..p1 if mode=="COMMAND" then updateCommandCompletion() end
