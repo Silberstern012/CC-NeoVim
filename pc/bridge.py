@@ -1,23 +1,41 @@
 # pc/bridge.py - Bridge: PC Neovim <-> CC Neovim + Git
 # WebSocket :8765 for CC, HTTP :8766 for PC plugin + Git
-import asyncio, json, os, time, subprocess, re, threading
+import asyncio, json, os, subprocess, re, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 try:
     import websockets
 except ImportError:
     print("pip install websockets"); exit(1)
 
-SYNC_DIR = "./sync"  # <-- change to your project folder, e.g. os.path.expanduser("~/sync")
+SYNC_DIR = os.path.abspath(os.environ.get("CC_NEOVIM_SYNC_DIR", "./sync"))
 os.makedirs(SYNC_DIR, exist_ok=True)
 clients = set()
 loop = None
 
-def load_file(name):
-    p=os.path.join(SYNC_DIR,name)
-    return open(p,'r',errors='ignore').read() if os.path.exists(p) else ""
+def safe_path(name):
+    """Return a path inside SYNC_DIR, or None for an unsafe/invalid name."""
+    if not isinstance(name, str) or not name or os.path.isabs(name):
+        return None
+    name = name.replace("\\", "/")
+    if ".." in name.split("/"):
+        return None
+    path = os.path.abspath(os.path.join(SYNC_DIR, name))
+    try:
+        if os.path.commonpath((SYNC_DIR, path)) != SYNC_DIR:
+            return None
+    except ValueError:
+        return None
+    return path
+
 def save_file(name, content):
-    p=os.path.join(SYNC_DIR,name); os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-    open(p,'w').write(content); print(f"[bridge] Saved {name} ({len(content)} chars)")
+    p=safe_path(name)
+    if p is None or not isinstance(content, str):
+        return False
+    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    with open(p, "w", encoding="utf-8") as handle:
+        handle.write(content)
+    print(f"[bridge] Saved {name} ({len(content)} chars)")
+    return True
 
 def run_git(args):
     try:
@@ -41,8 +59,8 @@ async def ws_handler(ws):
             try: data=json.loads(raw)
             except: continue
             if data.get("type")=="update":
-                save_file(data.get("file","untitled.lua"), data.get("content",""))
-                await broadcast(raw, sender=ws)
+                if save_file(data.get("file","untitled.lua"), data.get("content","")):
+                    await broadcast(raw, sender=ws)
     finally:
         clients.discard(ws)
 
@@ -53,9 +71,10 @@ class HTTPHandler(BaseHTTPRequestHandler):
         except: data={}
         response={"success":False,"output":"unknown"}
         if self.path in ("/","/push"):
-            save_file(data.get("file","untitled.lua"), data.get("content",""))
-            asyncio.run_coroutine_threadsafe(broadcast(json.dumps(data)), loop)
-            response={"success":True}
+            ok=save_file(data.get("file","untitled.lua"), data.get("content",""))
+            if ok and loop is not None:
+                asyncio.run_coroutine_threadsafe(broadcast(json.dumps(data)), loop)
+            response={"success":ok,"output":"" if ok else "invalid file name or content"}
         elif self.path=="/git/status":
             ok,out=run_git(["status","--porcelain","-b"]); branch="?"; ahead=0; behind=0; staged=[]; modified=[]; untracked=[]
             for line in out.splitlines():
@@ -67,7 +86,7 @@ class HTTPHandler(BaseHTTPRequestHandler):
                 elif len(line)>=3:
                     if line[1]=="M": modified.append(line[3:].strip())
                     if line[0] in "AMR": staged.append(line[3:].strip())
-            response={"success":True,"branch":branch,"ahead":ahead,"behind":behind,"staged":staged,"modified":modified,"untracked":untracked,"output":out}
+            response={"success":ok,"branch":branch,"ahead":ahead,"behind":behind,"staged":staged,"modified":modified,"untracked":untracked,"output":out}
         elif self.path=="/git/diff":
             fname=data.get("file"); args=["diff"]+ (["--",fname] if fname and fname!="." else [])
             ok,out=run_git(args); response={"success":ok,"output":out}

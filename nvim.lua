@@ -47,8 +47,8 @@ local function loadConfig()
   elseif fs.exists("/.nvimrc") then path = "/.nvimrc" end
   if not path then return end
   local f = fs.open(path, "r")
-  for line in f.readAll():gmatch("[^\n]+") do
-    line = line:gsub("^%s+",""):gsub("%s+$","")
+  for rawLine in f.readAll():gmatch("[^\n]+") do
+    local line = rawLine:gsub("^%s+",""):gsub("%s+$","")
     if line ~= "" and line:sub(1,1) ~= '"' then
       local opt, val = line:match("^set%s+([^=%s]+)=?(.*)$")
       if opt then
@@ -133,6 +133,8 @@ end
 -- ===== PLUGIN SYSTEM =====
 local PLUGIN_API = {}
 local plugins = {}
+local pluginDir = fs.combine(shell.dir(), "plugins")
+if not fs.exists(pluginDir) and fs.exists("/plugins") then pluginDir = "/plugins" end
 PLUGIN_API.getBuffer=function() syncBufFromGlobals() return table.concat(lines,"\n") end
 PLUGIN_API.setBuffer=function(content)
   local nl={} for line in (content.."\n"):gmatch("(.-)\n") do table.insert(nl,line) end
@@ -142,10 +144,10 @@ PLUGIN_API.getFilename=function() return filename end
 PLUGIN_API.notify=function(t) msg=t end
 PLUGIN_API.registerCommand=function(name,fn) PLUGIN_API._commands=PLUGIN_API._commands or {} PLUGIN_API._commands[name]=fn end
 local function loadPlugins()
-  if not fs.exists("/plugins") then return end
-  for _,file in ipairs(fs.list("/plugins")) do
+  if not fs.exists(pluginDir) then return end
+  for _,file in ipairs(fs.list(pluginDir)) do
     if file:match("%.lua$") then
-      local fn,err=loadfile(fs.combine("/plugins",file))
+      local fn,err=loadfile(fs.combine(pluginDir,file))
       if fn then local ok,plugin=pcall(fn,PLUGIN_API) if ok and type(plugin)=="table" then plugin._name=file table.insert(plugins,plugin) if plugin.setup then pcall(plugin.setup,PLUGIN_API) end end
       else print("Plugin error "..file..": "..tostring(err)) end
     end
@@ -158,7 +160,16 @@ local function snapshot()
   local copy={} for i,l in ipairs(lines) do copy[i]=l end
   table.insert(undoStack,{lines=copy,cx=cx,cy=cy}) if #undoStack>100 then table.remove(undoStack,1) end
 end
-local function loadFile() local b=getBuf() loadBuffer(b) syncGlobalsFromBuf() if b.filename then msg='"'..b.filename..'" '..#b.lines.."L" end end
+local function loadFile()
+  local b=getBuf()
+  -- Keep the window's buffer metadata in sync with the filename shown to the user.
+  -- Without this, :e and the finder appear to open a file but :w still writes the
+  -- file that was previously active in the window.
+  b.filename=filename
+  loadBuffer(b)
+  syncGlobalsFromBuf()
+  if b.filename then msg='"'..b.filename..'" '..#b.lines.."L" end
+end
 local function saveFile() syncBufFromGlobals() saveBuffer(getBuf()) syncGlobalsFromBuf() runPluginHook("onSave",filename) end
 local function clampCursor()
   cy=math.max(1,math.min(#lines,cy)) cx=math.max(1,math.min(#lines[cy]+1,cx))
@@ -183,7 +194,7 @@ local API={
 }
 local function getWordBeforeCursor() local before=lines[cy]:sub(1,cx-1) local prefix=before:match("[%a_][%w_%.]*$") or "" return prefix, cx-#prefix end
 local function collectCompletions(prefix)
-  local seen={},items={} local function add(word,detail,kind) if word:sub(1,#prefix)==prefix and word~=prefix and not seen[word] then seen[word]=true table.insert(items,{word=word,detail=detail or "",kind=kind or "?"}) end end
+  local seen,items={},{} local function add(word,detail,kind) if word:sub(1,#prefix)==prefix and word~=prefix and not seen[word] then seen[word]=true table.insert(items,{word=word,detail=detail or "",kind=kind or "?"}) end end
   for w,s in pairs(API) do add(w,s,"API") end
   for w in table.concat(lines,"\n"):gmatch("[%a_][%w_%.]*") do add(w,"buffer","BUF") end
   for w in pairs(KEYWORDS) do add(w,"keyword","KW") end
@@ -264,7 +275,15 @@ local function runCommand(cmd)
   elseif name=="q!" then if #windows>1 then closeWindow() return "stay" else return "quit" end
   elseif name=="wq" or name=="x" then saveFile() if #windows>1 then closeWindow() return "stay" else return "quit" end
   elseif name=="e" then if arg~="" then filename=arg loadFile() cy,cx,top=1,1,1 end
-  elseif name=="set" then if arg=="number" then showNumber=true elseif arg=="nonumber" then showNumber=false end msg=":set "..arg
+  elseif name=="set" then
+    if arg=="number" then showNumber=true
+    elseif arg=="nonumber" then showNumber=false
+    elseif arg=="relativenumber" then relativeNumber=true
+    elseif arg=="norelativenumber" then relativeNumber=false
+    elseif arg:match("^tabstop=") then tabstop=tonumber(arg:match("^tabstop=(%d+)$")) or tabstop
+    elseif arg:match("^colorscheme%s+") then applyTheme(arg:match("^colorscheme%s+(.+)$"))
+    end
+    msg=":set "..arg
   elseif name=="vsplit" or name=="vs" then createWindow(arg~="" and arg or nil,"vertical")
   elseif name=="split" or name=="sp" then createWindow(arg~="" and arg or nil,"horizontal")
   elseif name=="only" then syncBufFromGlobals() while #windows>1 do table.remove(windows,2) end activeWin=1 layoutWindows() syncGlobalsFromBuf()
