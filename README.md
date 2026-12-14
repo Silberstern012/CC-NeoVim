@@ -51,6 +51,12 @@ Then start the editor:
 nvim test.lua
 ```
 
+Running `nvim` without a filename opens the recursive file finder. From inside
+the editor, commands such as `:e `, `:w `, `:split `, and `:vsplit ` offer
+completion for files in the current directory and its subdirectories; use
+`Tab` or `Ctrl-N`/`Ctrl-P` to choose a path. Shell completion before `nvim`
+starts depends on the CC:Tweaked shell and is not controlled by the editor.
+
 The installer downloads the editor, `.nvimrc`, plugins, and a local README.
 Existing files are backed up as `.bak` before replacement.
 

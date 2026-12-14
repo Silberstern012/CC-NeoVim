@@ -236,13 +236,14 @@ local function openFinderFile(path) if not path then return end if dirty then sa
 local function getFinderPreview(path) if not path or not fs.exists(path) then return {"-- no preview --"} end local f=fs.open(path,"r") if not f then return {"-- cannot read --"} end local c=f.readAll() or "" f.close() local p={} for line in (c.."\n"):gmatch("(.-)\n") do table.insert(p,line) if #p>=20 then break end end return p end
 local function closeCommandCompletion() cmdCompletion.active=false cmdCompletion.items={} end
 local function updateCommandCompletion()
-  local command,prefix=cmdline:match("^(%S+)%s+(.+)$")
+  local command,prefix=cmdline:match("^(%S+)%s+(.*)$")
   local allowed={e=true,edit=true,w=true,write=true,split=true,sp=true,vsplit=true,vs=true}
   if not command or not allowed[command] then closeCommandCompletion() return end
   local items={} local seen={}
   for _,path in ipairs(scanFiles(shell.dir())) do
-    local display=path
-    if shell.dir()=="/" and display:sub(1,1)=="/" then display=display:sub(2) end
+    local display=path local base=shell.dir()
+    if base=="/" and display:sub(1,1)=="/" then display=display:sub(2)
+    elseif base~="" and display:sub(1,#base+1)==base.."/" then display=display:sub(#base+2) end
     if display:lower():sub(1,#prefix:lower())==prefix:lower() and not seen[display] then
       seen[display]=true table.insert(items,display)
     end
@@ -352,6 +353,7 @@ local firstBuf=newBuffer(filename) loadBuffer(firstBuf)
 windows[1]={buffer=firstBuf,x=1,y=1,w=W,h=H-2,splitType="vertical"} activeWin=1 layoutWindows() syncGlobalsFromBuf()
 if filename then msg='"'..filename..'" '..#lines.."L" end
 loadPlugins()
+if not filename then openFinder() end
 local syncTimer=os.startTimer(0.5)
 draw()
 
