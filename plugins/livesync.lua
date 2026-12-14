@@ -1,6 +1,6 @@
 -- plugins/livesync.lua - Live sync CC <-> PC Neovim via bridge
 -- :SyncStart ws://192.168.1.50:8765 | :SyncStop | :SyncPush | :SyncAccept
-local ws=nil local wsUrl="ws://localhost:8765" local lastSent="" local lastReceived="" local lastSentTime=0 local connected=false
+local ws=nil local wsUrl="ws://{{PC_IP}}:8765" local lastSent="" local lastReceived="" local lastSentTime=0 local connected=false
 local function connect(api,url) wsUrl=url or wsUrl if ws then pcall(function() ws.close() end) end http.websocketAsync(wsUrl) api.notify("Connecting to "..wsUrl.."...") end
 local function sendCurrent(api)
   if not ws or not connected then return end local content=api.getBuffer()
