@@ -289,14 +289,14 @@ local function draw()
   if completion.active and #completion.items>0 then
     local popupX=(showNumber and 6 or 1)+completion.startCol-1 local popupY=cy-top+2 if popupY>H-2 then popupY=cy-top end
     local maxShow=8 local first=math.max(1,completion.index-4) local last=math.min(#completion.items,first+maxShow-1)
-    for i=first,last do local item=completion.items[i] local y=popupY+(i-first) if y>=1 and y<=H-1 then term.setCursorPos(popupX,y) if i==completion.index then term.setBackgroundColor(THEME.statusBg) term.setTextColor(THEME.statusFg) else term.setBackgroundColor(colors.gray) term.setTextColor(colors.black) end local t=item.word.."  "..item.detail term.write((t..string.rep(" ",math.max(0,W-popupX-#t+1))):sub(1,W-popupX+1)) term.setBackgroundColor(THEME.bg) end end
+    for i=first,last do local item=completion.items[i] local y=popupY+(i-first) if y>=1 and y<=H-1 then term.setCursorPos(popupX,y) if i==completion.index then term.setBackgroundColor(THEME.visualBg) term.setTextColor(THEME.statusFg) else term.setBackgroundColor(colors.gray) term.setTextColor(colors.black) end local t=(i==completion.index and "> " or "  ")..item.word.."  "..item.detail term.write((t..string.rep(" ",math.max(0,W-popupX-#t+1))):sub(1,W-popupX+1)) term.setBackgroundColor(THEME.bg) end end
   end
   if mode=="COMMAND" and cmdCompletion.active and #cmdCompletion.items>0 then
     local y=H-1 local maxShow=4 local first=math.max(1,cmdCompletion.index-1) local last=math.min(#cmdCompletion.items,first+maxShow-1)
     for i=first,last do
       term.setCursorPos(1,y-(i-first))
-      if i==cmdCompletion.index then term.setBackgroundColor(THEME.statusBg) term.setTextColor(THEME.statusFg) else term.setBackgroundColor(colors.gray) term.setTextColor(colors.black) end
-      local item=cmdCompletion.items[i] term.write((item..string.rep(" ",math.max(0,W-#item))):sub(1,W))
+      if i==cmdCompletion.index then term.setBackgroundColor(THEME.visualBg) term.setTextColor(THEME.statusFg) else term.setBackgroundColor(colors.gray) term.setTextColor(colors.black) end
+      local item=cmdCompletion.items[i] local label=(i==cmdCompletion.index and "> " or "  ")..item term.write((label..string.rep(" ",math.max(0,W-#label))):sub(1,W))
     end
   end
   -- Finder overlay
@@ -353,7 +353,6 @@ local firstBuf=newBuffer(filename) loadBuffer(firstBuf)
 windows[1]={buffer=firstBuf,x=1,y=1,w=W,h=H-2,splitType="vertical"} activeWin=1 layoutWindows() syncGlobalsFromBuf()
 if filename then msg='"'..filename..'" '..#lines.."L" end
 loadPlugins()
-if not filename then openFinder() end
 local syncTimer=os.startTimer(0.5)
 draw()
 
@@ -400,6 +399,8 @@ while true do
         elseif key=="enter" then if not acceptCompletion() then snapshot() local rest=lines[cy]:sub(cx) lines[cy]=lines[cy]:sub(1,cx-1) table.insert(lines,cy+1,rest) cy=cy+1 cx=1 dirty=true end
         elseif key=="backspace" then closeCompletion() if cx>1 then snapshot() lines[cy]=lines[cy]:sub(1,cx-2)..lines[cy]:sub(cx) cx=cx-1 dirty=true elseif cy>1 then snapshot() local cur=table.remove(lines,cy) cy=cy-1 cx=#lines[cy]+1 lines[cy]=lines[cy]..cur dirty=true end openCompletion()
         elseif key=="up" or key=="down" then if completion.active then if key=="down" then completion.index=completion.index+1 if completion.index>#completion.items then completion.index=1 end else completion.index=completion.index-1 if completion.index<1 then completion.index=#completion.items end end else if key=="up" then cy=cy-1 else cy=cy+1 end end
+        elseif key=="pageDown" and completion.active then completion.index=math.min(#completion.items,completion.index+8)
+        elseif key=="pageUp" and completion.active then completion.index=math.max(1,completion.index-8)
         elseif key=="left" then closeCompletion() cx=cx-1 elseif key=="right" then closeCompletion() cx=cx+1 end
       elseif mode=="VISUAL" then
         if key=="escape" then mode="NORMAL" visual=nil
@@ -431,6 +432,20 @@ while true do
         elseif key=="n" then doSearch(true) elseif key=="N" then doSearch(false)
         elseif key=="comma" then local _,pp=os.pullEvent("key") if keys.getName(pp)=="w" then local _,pp2=os.pullEvent("key") local dir=keys.getName(pp2) if dir=="h" or dir=="j" or dir=="k" or dir=="l" then focusWindow(dir) elseif dir=="q" then closeWindow() elseif dir=="v" then createWindow(filename,"vertical") elseif dir=="s" then createWindow(filename,"horizontal") end end
         elseif key=="pageDown" then cy=cy+(H-3) elseif key=="pageUp" then cy=cy-(H-3) end
+      end
+    end
+  elseif ev=="mouse_click" then
+    for wi,win in ipairs(windows) do
+      if p2>=win.x and p2<=win.x+win.w-1 and p3>=win.y and p3<=win.y+win.h then
+        syncBufFromGlobals()
+        activeWin=wi
+        syncGlobalsFromBuf()
+        if p3<win.y+win.h then
+          local numberWidth=showNumber and 6 or 0
+          cy=win.buffer.top+(p3-win.y)
+          cx=(win.buffer.left or 0)+(p2-win.x-numberWidth)+1
+        end
+        break
       end
     end
   elseif ev=="char" then
