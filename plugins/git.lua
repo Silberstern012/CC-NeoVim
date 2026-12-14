@@ -1,6 +1,6 @@
 -- plugins/git.lua - Git via bridge
 -- :GitStatus :GitDiff :GitAdd :GitAddAll :GitCommit "msg" :GitPush :GitPull :GitLog :GitBranch :GitCheckout <b> :GitInit :GitSetBridge <url>
-local BRIDGE_HTTP="http://192.168.1.50:8766" -- CHANGE TO YOUR PC LAN IP
+local BRIDGE_HTTP="http://{{PC_IP}}:8766"
 local function httpPost(path,data)
   local ok,res=pcall(function() local h=http.post(BRIDGE_HTTP..path,textutils.serialiseJSON(data),{["Content-Type"]="application/json"}) if not h then return nil end local b=h.readAll() h.close() return b end)
   if not ok or not res then return nil,"no bridge" end local ok2,parsed=pcall(textutils.unserialiseJSON,res) if ok2 then return parsed end return {success=false,output=res}
