@@ -110,7 +110,8 @@ Press `:` to enter COMMAND mode.
 
 Default `.nvimrc` mappings include `<leader>w` save, `<leader>q` quit,
 `H`/`L` line start/end, `J`/`K` five-line movement, and INSERT-mode `jj` to
-return to NORMAL. The leader is Space.
+return to NORMAL. `Ctrl-C` also returns from INSERT or VISUAL mode when Escape
+is inconvenient. The leader is Space.
 
 ## Optional plugin commands
 

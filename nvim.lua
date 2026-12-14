@@ -290,7 +290,7 @@ local function runCommand(cmd)
   elseif name=="ls" or name=="buffers" then local l={} for i,b in ipairs(buffers) do table.insert(l,i..": "..(b.filename or "[No Name]")..(b.dirty and " [+]" or "")) end msg=table.concat(l," | ")
   elseif name=="bnext" or name=="bn" then syncBufFromGlobals() local idx=1 for i,b in ipairs(buffers) do if b==getBuf() then idx=i break end end windows[activeWin].buffer=buffers[idx%#buffers+1] syncGlobalsFromBuf()
   elseif name=="Telescope" or name=="find" or name=="Files" then openFinder()
-  elseif name=="help" then lines={"== NVIM HELP ==","h j k l - move | w b - word | 0 $ - line | gg G - file","i a A o O - insert | x - delete char | dd - delete line","yy - yank | p - paste | u - undo | v - visual","/text - search | n N - next/prev","Ctrl-p / F1 - finder | Tab - autocomplete",":w :q :wq :q! :e file :vsplit :split :only",":GitStatus :GitCommit :SyncStart :ComputerRun", "", "Press q to close this help."} cy,cx,top=1,1,1
+  elseif name=="help" then lines={"== NVIM HELP ==","h j k l - move | w b - word | 0 $ - line | gg G - file","i a A o O - insert | x - delete char | dd - delete line","yy - yank | p - paste | u - undo | v - visual","/text - search | n N - next/prev","Ctrl-C or jj - leave INSERT/VISUAL | Esc also works","Ctrl-p / F1 - finder | Tab - autocomplete",":w :q :wq :q! :e file :vsplit :split :only",":GitStatus :GitCommit :SyncStart :ComputerRun", "", "Press q to close this help."} cy,cx,top=1,1,1
   else msg="E492: Not an editor command: "..cmd end
   syncGlobalsFromBuf() return "stay"
 end
@@ -327,7 +327,12 @@ while true do
     if key=="leftCtrl" or key=="rightCtrl" then _G._ctrlHeld=true
     else
       local isCtrl=_G._ctrlHeld or false _G._ctrlHeld=false
-      if isCtrl and mode=="NORMAL" then
+      if isCtrl and (mode=="INSERT" or mode=="VISUAL") and key=="c" then
+        closeCompletion()
+        mode="NORMAL"
+        visual=nil
+        cx=math.max(1,cx-1)
+      elseif isCtrl and mode=="NORMAL" then
         if key=="w" then local _,pp=os.pullEvent("key") local nk=keys.getName(pp) if nk=="h" or nk=="j" or nk=="k" or nk=="l" then focusWindow(nk) elseif nk=="q" then closeWindow() elseif nk=="v" then createWindow(filename,"vertical") elseif nk=="s" then createWindow(filename,"horizontal") elseif nk=="o" then runCommand("only") end
         elseif key=="p" then openFinder() end
       elseif isCtrl and mode=="INSERT" then
