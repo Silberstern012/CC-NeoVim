@@ -89,21 +89,17 @@ return function(api)
     call(overlay,"clear")
     plugin.objects={}
 
-    local guiW,guiH,guiScale=call(overlay,"getGuiSize")
-    guiW=tonumber(guiW) or 1920 guiH=tonumber(guiH) or 1080
+    local rawW,rawH,guiScale=call(overlay,"getGuiSize")
+    rawW=tonumber(rawW) or 1920 rawH=tonumber(rawH) or 1080
     guiScale=tonumber(guiScale) or 1
     -- getGuiSize returns the physical client size plus Minecraft's GUI
     -- scale. GUI overlays use the scaled/logical coordinate space.
-    if guiScale>1 then
-      guiW=guiW/guiScale
-      guiH=guiH/guiScale
-    end
+    local guiW=rawW/guiScale local guiH=rawH/guiScale
     local panelW=math.min(560,guiW*0.52) local panelH=math.min(360,guiH*0.48)
     local panelX=(guiW-panelW)/2 local panelY=(guiH-panelH)/2
-    -- Use a full-GUI backdrop. This avoids rectangle-specific coordinate
-    -- differences between AP 0.8.0 and 0.8.2a while the content remains in
-    -- the centered panel area.
-    local panel=call(overlay,"createRectangle",{gui=true,x=0,y=0,sizeX=guiW,sizeY=guiH,color=0x101522,opacity=0.28})
+    -- Text follows logical GUI coordinates. AP 0.8.2a rectangles use the
+    -- physical GUI-scaled coordinates, so convert only the backdrop.
+    local panel=call(overlay,"createRectangle",{gui=true,x=panelX*guiScale,y=panelY*guiScale,sizeX=panelW*guiScale,sizeY=panelH*guiScale,color=0x101522,opacity=0.92})
     if not panel then
       return fail("overlay.createRectangle failed")
     end
@@ -125,7 +121,7 @@ return function(api)
   local function setVisible(value)
     if not plugin.ready and value then setup() end
     plugin.visible=value and plugin.ready
-    setKeyboardCapture(plugin.visible)
+    setKeyboardCapture(plugin.visible and plugin.inputOpen)
     for _,object in ipairs(plugin.objects) do set(object,"Enabled",plugin.visible) end
     if plugin.visible then
       api.notify("Smart Glasses overlay shown")
@@ -178,24 +174,28 @@ return function(api)
       -- keyboard_open/keyboard_close are the normal signals, but polling this
       -- function keeps the HUD correct if an event is missed during reload.
       local capturing=call(keyboard,"isCapturingKeys")
+      local wasOpen=plugin.inputOpen
       if capturing==true then
         plugin.inputOpen=true
       elseif capturing==false then
         plugin.inputOpen=false
       end
+      if wasOpen~=plugin.inputOpen then
+        setKeyboardCapture(plugin.inputOpen)
+      end
     end
     refresh()
   end
   plugin.handleEvent=function(ev,p1)
-    if ev=="keyboard_open" then plugin.inputOpen=true plugin.input="" refresh() return false end
-    if ev=="keyboard_close" then plugin.inputOpen=false refresh() return false end
-    if ev=="player_interaction" then return plugin.visible end
+    if ev=="keyboard_open" then plugin.inputOpen=true plugin.input="" setKeyboardCapture(true) refresh() return false end
+    if ev=="keyboard_close" then plugin.inputOpen=false setKeyboardCapture(false) refresh() return false end
+    if ev=="player_interaction" then return plugin.visible and plugin.inputOpen end
     if not plugin.inputOpen then return false end
     if ev=="char" then plugin.input=plugin.input..tostring(p1 or "") refresh() return true end
     if ev=="key" then
       local key=keys.getName(p1)
       if key=="backspace" then plugin.input=plugin.input:sub(1,-2)
-      elseif key=="escape" then plugin.inputOpen=false
+      elseif key=="escape" then plugin.inputOpen=false setKeyboardCapture(false)
       elseif key=="enter" then
         local command=plugin.input
         plugin.input=""
