@@ -27,6 +27,10 @@ return function(api)
       local ok,found=pcall(peripheral.find,kind)
       if ok and found then return found end
     end
+    -- This is the documented fallback for a Smart Glasses computer. The
+    -- overlay is not wrapped separately: it must come from glasses.modules.
+    local backOk,back=pcall(peripheral.wrap,"back")
+    if backOk and back and back.modules then return back end
     for _,name in ipairs(peripheral.getNames()) do
       local typeOk,kind=pcall(peripheral.getType,name)
       if typeOk and (kind=="smartglasses" or kind=="smart_glasses") then
@@ -46,6 +50,17 @@ return function(api)
     end
   end
 
+  local function getModules(glasses)
+    if not glasses then return nil end
+    local modules=glasses.modules
+    -- Keep compatibility with wrappers that expose modules through a getter.
+    if type(modules)=="function" then
+      local ok,result=pcall(modules,glasses)
+      if ok then modules=result end
+    end
+    return modules
+  end
+
   local function setup()
     plugin.error=nil
     local glasses=findGlasses()
@@ -53,7 +68,7 @@ return function(api)
       plugin.error="no Smart Glasses peripheral found"
       return false
     end
-    local modules=glasses.modules
+    local modules=getModules(glasses)
     if type(modules)~="table" then
       plugin.error="Smart Glasses has no modules table"
       return false
