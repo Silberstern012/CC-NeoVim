@@ -152,7 +152,17 @@ local function loadPlugins()
   for _,file in ipairs(fs.list(pluginDir)) do
     if file:match("%.lua$") then
       local fn,err=loadfile(fs.combine(pluginDir,file))
-      if fn then local ok,plugin=pcall(fn,PLUGIN_API) if ok and type(plugin)=="table" then plugin._name=file table.insert(plugins,plugin) if plugin.setup then pcall(plugin.setup,PLUGIN_API) end end
+      if fn then
+        local ok,factory=pcall(fn)
+        if ok and type(factory)=="function" then ok,factory=pcall(factory,PLUGIN_API) end
+        local plugin=factory
+        if ok and type(plugin)=="table" then
+          plugin._name=file
+          table.insert(plugins,plugin)
+          if plugin.setup then pcall(plugin.setup,PLUGIN_API) end
+        elseif not ok then
+          print("Plugin error "..file..": "..tostring(plugin))
+        end
       else print("Plugin error "..file..": "..tostring(err)) end
     end
   end

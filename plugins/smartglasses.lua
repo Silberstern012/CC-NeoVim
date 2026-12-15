@@ -34,7 +34,7 @@ return function(api)
   local function setup()
     local glasses=findGlasses()
     if not glasses then return false end
-    local modules=glasses.modules or glasses.module
+    local modules=glasses.modules
     if not modules then return false end
     overlay=modules["advancedperipherals:overlay"] or modules.overlay
     keyboard=modules["advancedperipherals:keyboard"] or modules.keyboard
