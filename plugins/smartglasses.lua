@@ -73,6 +73,12 @@ return function(api)
       return fail("overlay module not found; install or equip it")
     end
 
+    -- Overlay objects can survive a computer/editor restart. Clear them
+    -- before rebuilding so an old rectangle cannot remain at the previous
+    -- coordinate scale while the new text is centered correctly.
+    call(overlay,"clear")
+    plugin.objects={}
+
     local guiW,guiH,guiScale=call(overlay,"getGuiSize")
     guiW=tonumber(guiW) or 1920 guiH=tonumber(guiH) or 1080
     guiScale=tonumber(guiScale) or 1
