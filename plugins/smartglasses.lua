@@ -54,6 +54,16 @@ return function(api)
     call(object,"set"..field,value)
   end
 
+  local function setKeyboardCapture(enabled)
+    if not keyboard then return end
+    call(keyboard,"setCaptureMouse",enabled)
+    -- Prevent normal attack/use/pick interaction while the glasses UI is
+    -- active. Advanced Peripherals uses 1=attack, 2=use, 3=pick.
+    for interaction=1,3 do
+      call(keyboard,"setHandlingInteraction",interaction,enabled)
+    end
+  end
+
   local function getModules()
     -- Advanced Peripherals exposes this global directly. It is intentionally
     -- not retrieved with peripheral.wrap("back"): the raw back peripheral
@@ -108,11 +118,6 @@ return function(api)
     plugin.lines={}
     for i=1,10 do plugin.lines[i]=text("",panelX+24,panelY+86+(i-1)*21,1,0xd8e6ff) end
     plugin.inputLine=text("",panelX+24,panelY+panelH-30,1.1,0xffd166)
-    if keyboard then
-      -- This enables Smart Glasses mouse events. The overlay itself does not
-      -- provide clickable widgets, so interaction is handled by this plugin.
-      call(keyboard,"setCaptureMouse",true)
-    end
     plugin.ready=true
     return true
   end
@@ -120,6 +125,7 @@ return function(api)
   local function setVisible(value)
     if not plugin.ready and value then setup() end
     plugin.visible=value and plugin.ready
+    setKeyboardCapture(plugin.visible)
     for _,object in ipairs(plugin.objects) do set(object,"Enabled",plugin.visible) end
     if plugin.visible then
       api.notify("Smart Glasses overlay shown")
@@ -166,10 +172,24 @@ return function(api)
     end
   end)
 
-  plugin.onTick=function() if not plugin.ready then setup() end refresh() end
+  plugin.onTick=function()
+    if not plugin.ready then setup() end
+    if plugin.visible and keyboard then
+      -- keyboard_open/keyboard_close are the normal signals, but polling this
+      -- function keeps the HUD correct if an event is missed during reload.
+      local capturing=call(keyboard,"isCapturingKeys")
+      if capturing==true then
+        plugin.inputOpen=true
+      elseif capturing==false then
+        plugin.inputOpen=false
+      end
+    end
+    refresh()
+  end
   plugin.handleEvent=function(ev,p1)
     if ev=="keyboard_open" then plugin.inputOpen=true plugin.input="" refresh() return false end
     if ev=="keyboard_close" then plugin.inputOpen=false refresh() return false end
+    if ev=="player_interaction" then return plugin.visible end
     if not plugin.inputOpen then return false end
     if ev=="char" then plugin.input=plugin.input..tostring(p1 or "") refresh() return true end
     if ev=="key" then
