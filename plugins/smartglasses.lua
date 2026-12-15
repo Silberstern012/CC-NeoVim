@@ -5,14 +5,49 @@
 -- line and is consumed by the editor instead of typing into the terminal.
 
 return function(api)
-  local plugin={visible=false,ready=false,inputOpen=false,input="",objects={},last="",error=nil}
+  local plugin={visible=false,ready=false,inputOpen=false,input="",objects={},last="",error=nil,lastErrorLogged=nil}
   local overlay=nil
   local keyboard=nil
+  local logPath=nil
+
+  local function writeLog(message)
+    -- Keep one readable log per plugin session. fs APIs are used instead of
+    -- shell commands so this also works on ComputerCraft computers.
+    local ok=pcall(function()
+      if not fs.exists("logs") then fs.makeDir("logs") end
+      if not logPath then
+        logPath="logs/"..os.date("%Y-%m-%d_%H-%M-%S")..".log"
+      end
+      local file=fs.open(logPath,"a")
+      if file then
+        file.writeLine(os.date("[%Y-%m-%d %H:%M:%S] ")..tostring(message))
+        file.close()
+      end
+    end)
+    return ok
+  end
+
+  local function fail(message)
+    plugin.error=message
+    if plugin.lastErrorLogged~=message then
+      plugin.lastErrorLogged=message
+      writeLog(message)
+    end
+    return false
+  end
 
   local function call(object,name,...)
-    if not object or type(object[name])~="function" then return nil end
+    if not object then
+      writeLog("Cannot call "..name..": module object is missing")
+      return nil
+    end
+    if type(object[name])~="function" then
+      writeLog("Cannot call "..name..": function is missing")
+      return nil
+    end
     local ok,a,b,c=pcall(object[name],...)
     if ok then return a,b,c end
+    writeLog("Smart Glasses API error in "..name..": "..tostring(a))
   end
 
   local function set(object,field,value)
@@ -62,22 +97,18 @@ return function(api)
   end
 
   local function setup()
-    plugin.error=nil
     local glasses=findGlasses()
     if not glasses then
-      plugin.error="no Smart Glasses peripheral found"
-      return false
+      return fail("no Smart Glasses peripheral found")
     end
     local modules=getModules(glasses)
     if type(modules)~="table" then
-      plugin.error="Smart Glasses has no modules table"
-      return false
+      return fail("Smart Glasses has no modules table")
     end
     overlay=modules["advancedperipherals:overlay"] or modules.overlay
     keyboard=modules["advancedperipherals:keyboard"] or modules.keyboard
     if not overlay then
-      plugin.error="overlay module not found; install or equip it"
-      return false
+      return fail("overlay module not found; install or equip it")
     end
 
     local guiW,guiH=call(overlay,"getGuiSize")
@@ -86,8 +117,7 @@ return function(api)
     local panelX=(guiW-panelW)/2 local panelY=(guiH-panelH)/2
     local panel=call(overlay,"createRectangle",{gui=true,x=panelX,y=panelY,sizeX=panelW,sizeY=panelH,color=0x101522,opacity=0.92})
     if not panel then
-      plugin.error="overlay.createRectangle failed"
-      return false
+      return fail("overlay.createRectangle failed")
     end
     table.insert(plugin.objects,panel)
     local function text(content,x,y,size,color)
@@ -142,6 +172,14 @@ return function(api)
     else
       setup()
       api.notify("Smart Glasses: "..(plugin.error or "not initialized"))
+    end
+  end)
+  api.registerCommand("GlassLog",function()
+    if logPath then
+      api.notify("Smart Glasses log: "..logPath)
+    else
+      writeLog("Log requested")
+      api.notify("Smart Glasses log: "..tostring(logPath or "logs/"))
     end
   end)
 
