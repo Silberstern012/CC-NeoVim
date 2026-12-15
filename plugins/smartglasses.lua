@@ -114,6 +114,9 @@ return function(api)
     plugin.lines={}
     for i=1,10 do plugin.lines[i]=text("",panelX+24,panelY+86+(i-1)*21,1,0xd8e6ff) end
     plugin.inputLine=text("",panelX+24,panelY+panelH-30,1.1,0xffd166)
+    -- Overlay objects default to enabled. Keep the HUD hidden until
+    -- :GlassShow explicitly enables it.
+    for _,object in ipairs(plugin.objects) do set(object,"Enabled",false) end
     plugin.ready=true
     return true
   end
@@ -187,8 +190,12 @@ return function(api)
     refresh()
   end
   plugin.handleEvent=function(ev,p1)
-    if ev=="keyboard_open" then plugin.inputOpen=true plugin.input="" setKeyboardCapture(true) refresh() return false end
+    if ev=="keyboard_open" then
+      if not plugin.visible then return false end
+      plugin.inputOpen=true plugin.input="" setKeyboardCapture(true) refresh() return false
+    end
     if ev=="keyboard_close" then plugin.inputOpen=false setKeyboardCapture(false) refresh() return false end
+    if not plugin.visible then return false end
     if ev=="player_interaction" then return plugin.visible and plugin.inputOpen end
     if not plugin.inputOpen then return false end
     if ev=="char" then plugin.input=plugin.input..tostring(p1 or "") refresh() return true end
