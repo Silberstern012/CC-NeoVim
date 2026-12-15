@@ -5,7 +5,7 @@
 -- line and is consumed by the editor instead of typing into the terminal.
 
 return function(api)
-  local plugin={visible=false,ready=false,inputOpen=false,input="",objects={},last=""}
+  local plugin={visible=false,ready=false,inputOpen=false,input="",objects={},last="",error=nil}
   local overlay=nil
   local keyboard=nil
 
@@ -20,32 +20,60 @@ return function(api)
   end
 
   local function findGlasses()
-    local ok,found=pcall(peripheral.find,"smartglasses")
-    if ok and found then return found end
+    -- Different Advanced Peripherals builds have used both spellings. Prefer
+    -- the normal peripheral API, then inspect every connected peripheral so
+    -- this still works when a computer exposes the module under a custom name.
+    for _,kind in ipairs({"smartglasses","smart_glasses"}) do
+      local ok,found=pcall(peripheral.find,kind)
+      if ok and found then return found end
+    end
     for _,name in ipairs(peripheral.getNames()) do
       local typeOk,kind=pcall(peripheral.getType,name)
-      if typeOk and kind=="smartglasses" then
-        local wrapped=peripheral.wrap(name)
-        if wrapped then return wrapped end
+      if typeOk and (kind=="smartglasses" or kind=="smart_glasses") then
+        local wrappedOk,wrapped=pcall(peripheral.wrap,name)
+        if wrappedOk and wrapped then return wrapped end
+      end
+    end
+    -- Some setups expose the glasses through a generic peripheral name. A
+    -- modules table is a safer identification signal than the peripheral type.
+    for _,name in ipairs(peripheral.getNames()) do
+      local wrappedOk,wrapped=pcall(peripheral.wrap,name)
+      if wrappedOk and wrapped and type(wrapped.modules)=="table" then
+        if wrapped.modules.overlay or wrapped.modules["advancedperipherals:overlay"] then
+          return wrapped
+        end
       end
     end
   end
 
   local function setup()
+    plugin.error=nil
     local glasses=findGlasses()
-    if not glasses then return false end
+    if not glasses then
+      plugin.error="no Smart Glasses peripheral found"
+      return false
+    end
     local modules=glasses.modules
-    if not modules then return false end
+    if type(modules)~="table" then
+      plugin.error="Smart Glasses has no modules table"
+      return false
+    end
     overlay=modules["advancedperipherals:overlay"] or modules.overlay
     keyboard=modules["advancedperipherals:keyboard"] or modules.keyboard
-    if not overlay then return false end
+    if not overlay then
+      plugin.error="overlay module not found; install or equip it"
+      return false
+    end
 
     local guiW,guiH=call(overlay,"getGuiSize")
     guiW=tonumber(guiW) or 1920 guiH=tonumber(guiH) or 1080
     local panelW=math.min(560,guiW*0.52) local panelH=math.min(360,guiH*0.48)
     local panelX=(guiW-panelW)/2 local panelY=(guiH-panelH)/2
     local panel=call(overlay,"createRectangle",{gui=true,x=panelX,y=panelY,sizeX=panelW,sizeY=panelH,color=0x101522,opacity=0.92})
-    if not panel then return false end
+    if not panel then
+      plugin.error="overlay.createRectangle failed"
+      return false
+    end
     table.insert(plugin.objects,panel)
     local function text(content,x,y,size,color)
       local object=call(overlay,"createText",{gui=true,x=x,y=y,fontSize=size or 1,color=color or 0xffffff,content=content,shadow=true})
@@ -65,7 +93,13 @@ return function(api)
     if not plugin.ready and value then setup() end
     plugin.visible=value and plugin.ready
     for _,object in ipairs(plugin.objects) do set(object,"Enabled",plugin.visible) end
-    api.notify(plugin.visible and "Smart Glasses overlay shown" or "Smart Glasses overlay hidden")
+    if plugin.visible then
+      api.notify("Smart Glasses overlay shown")
+    elseif value and plugin.error then
+      api.notify("Smart Glasses unavailable: "..plugin.error)
+    else
+      api.notify("Smart Glasses overlay hidden")
+    end
   end
 
   local function refresh()
@@ -87,6 +121,14 @@ return function(api)
   api.registerCommand("GlassShow",function() setVisible(true) end)
   api.registerCommand("GlassHide",function() setVisible(false) end)
   api.registerCommand("GlassToggle",function() setVisible(not plugin.visible) end)
+  api.registerCommand("GlassStatus",function()
+    if plugin.ready then
+      api.notify(plugin.visible and "Smart Glasses overlay is visible" or "Smart Glasses overlay is ready but hidden")
+    else
+      setup()
+      api.notify("Smart Glasses: "..(plugin.error or "not initialized"))
+    end
+  end)
 
   plugin.onTick=function() if not plugin.ready then setup() end refresh() end
   plugin.handleEvent=function(ev,p1)
