@@ -54,56 +54,18 @@ return function(api)
     call(object,"set"..field,value)
   end
 
-  local function findGlasses()
-    -- Different Advanced Peripherals builds have used both spellings. Prefer
-    -- the normal peripheral API, then inspect every connected peripheral so
-    -- this still works when a computer exposes the module under a custom name.
-    for _,kind in ipairs({"smartglasses","smart_glasses"}) do
-      local ok,found=pcall(peripheral.find,kind)
-      if ok and found then return found end
-    end
-    -- This is the documented fallback for a Smart Glasses computer. The
-    -- overlay is not wrapped separately: it must come from glasses.modules.
-    local backOk,back=pcall(peripheral.wrap,"back")
-    if backOk and back and back.modules then return back end
-    for _,name in ipairs(peripheral.getNames()) do
-      local typeOk,kind=pcall(peripheral.getType,name)
-      if typeOk and (kind=="smartglasses" or kind=="smart_glasses") then
-        local wrappedOk,wrapped=pcall(peripheral.wrap,name)
-        if wrappedOk and wrapped then return wrapped end
-      end
-    end
-    -- Some setups expose the glasses through a generic peripheral name. A
-    -- modules table is a safer identification signal than the peripheral type.
-    for _,name in ipairs(peripheral.getNames()) do
-      local wrappedOk,wrapped=pcall(peripheral.wrap,name)
-      if wrappedOk and wrapped and type(wrapped.modules)=="table" then
-        if wrapped.modules.overlay or wrapped.modules["advancedperipherals:overlay"] then
-          return wrapped
-        end
-      end
-    end
-  end
-
-  local function getModules(glasses)
-    if not glasses then return nil end
-    local modules=glasses.modules
-    -- Keep compatibility with wrappers that expose modules through a getter.
-    if type(modules)=="function" then
-      local ok,result=pcall(modules,glasses)
-      if ok then modules=result end
-    end
-    return modules
+  local function getModules()
+    -- Advanced Peripherals exposes this global directly. It is intentionally
+    -- not retrieved with peripheral.wrap("back"): the raw back peripheral
+    -- and the ComputerCraft smartglasses object do not have the same shape.
+    local ok,modules=pcall(function() return smartglasses.modules end)
+    if ok then return modules end
   end
 
   local function setup()
-    local glasses=findGlasses()
-    if not glasses then
-      return fail("no Smart Glasses peripheral found")
-    end
-    local modules=getModules(glasses)
+    local modules=getModules()
     if type(modules)~="table" then
-      return fail("Smart Glasses has no modules table")
+      return fail("smartglasses.modules is unavailable")
     end
     overlay=modules["advancedperipherals:overlay"] or modules.overlay
     keyboard=modules["advancedperipherals:keyboard"] or modules.keyboard
