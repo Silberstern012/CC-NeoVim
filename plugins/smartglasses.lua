@@ -73,8 +73,15 @@ return function(api)
       return fail("overlay module not found; install or equip it")
     end
 
-    local guiW,guiH=call(overlay,"getGuiSize")
+    local guiW,guiH,guiScale=call(overlay,"getGuiSize")
     guiW=tonumber(guiW) or 1920 guiH=tonumber(guiH) or 1080
+    guiScale=tonumber(guiScale) or 1
+    -- getGuiSize returns the physical client size plus Minecraft's GUI
+    -- scale. GUI overlays use the scaled/logical coordinate space.
+    if guiScale>1 then
+      guiW=guiW/guiScale
+      guiH=guiH/guiScale
+    end
     local panelW=math.min(560,guiW*0.52) local panelH=math.min(360,guiH*0.48)
     local panelX=(guiW-panelW)/2 local panelY=(guiH-panelH)/2
     local panel=call(overlay,"createRectangle",{gui=true,x=panelX,y=panelY,sizeX=panelW,sizeY=panelH,color=0x101522,opacity=0.92})
@@ -92,6 +99,11 @@ return function(api)
     plugin.lines={}
     for i=1,10 do plugin.lines[i]=text("",panelX+24,panelY+86+(i-1)*21,1,0xd8e6ff) end
     plugin.inputLine=text("",panelX+24,panelY+panelH-30,1.1,0xffd166)
+    if keyboard then
+      -- This enables Smart Glasses mouse events. The overlay itself does not
+      -- provide clickable widgets, so interaction is handled by this plugin.
+      call(keyboard,"setCaptureMouse",true)
+    end
     plugin.ready=true
     return true
   end
