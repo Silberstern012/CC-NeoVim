@@ -90,7 +90,10 @@ return function(api)
     end
     local panelW=math.min(560,guiW*0.52) local panelH=math.min(360,guiH*0.48)
     local panelX=(guiW-panelW)/2 local panelY=(guiH-panelH)/2
-    local panel=call(overlay,"createRectangle",{gui=true,x=panelX,y=panelY,sizeX=panelW,sizeY=panelH,color=0x101522,opacity=0.92})
+    -- Use a full-GUI backdrop. This avoids rectangle-specific coordinate
+    -- differences between AP 0.8.0 and 0.8.2a while the content remains in
+    -- the centered panel area.
+    local panel=call(overlay,"createRectangle",{gui=true,x=0,y=0,sizeX=guiW,sizeY=guiH,color=0x101522,opacity=0.28})
     if not panel then
       return fail("overlay.createRectangle failed")
     end
@@ -131,7 +134,7 @@ return function(api)
     if not plugin.ready or not plugin.visible then return end
     local content=api.getBuffer() or "" local filename=api.getFilename() or "[No Name]"
     local mode=api.getMode and api.getMode() or "?" local cx,cy=api.getCursor and api.getCursor() or 1,1
-    local state=filename.."|"..mode.."|"..cx.."|"..cy.."|"..content.."|"..plugin.input
+    local state=filename.."|"..mode.."|"..cx.."|"..cy.."|"..content.."|"..plugin.input.."|"..tostring(plugin.inputOpen)
     if state==plugin.last then return end plugin.last=state
     set(plugin.info,"Content",filename.."   "..mode.."   line "..cy..":"..cx)
     local lines={} for line in (content.."\n"):gmatch("(.-)\n") do table.insert(lines,line) end
@@ -140,7 +143,7 @@ return function(api)
       value=value:gsub("\t","  "):sub(1,68)
       set(plugin.lines[i],"Content",string.format("%2d  %s",i,value))
     end
-    set(plugin.inputLine,"Content",plugin.inputOpen and ("> "..plugin.input) or "Press the Smart Glasses keyboard to type a command")
+    set(plugin.inputLine,"Content",plugin.inputOpen and ("> "..plugin.input) or "Open the Smart Glasses keyboard with its configured keybind")
   end
 
   api.registerCommand("GlassShow",function() setVisible(true) end)
